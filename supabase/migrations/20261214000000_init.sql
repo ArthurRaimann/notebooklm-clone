@@ -7,9 +7,9 @@ create extension if not exists vector with schema extensions;
 -- Helpers
 -- ---------------------------------------------------------------------------
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
-  new.updated_at = now();
+  new.updated_at = pg_catalog.now();
   return new;
 end $$;
 
@@ -34,7 +34,7 @@ create trigger notebooks_updated_at before update on public.notebooks
 
 -- Ownership check used by child-table policies. SECURITY INVOKER: RLS on notebooks applies.
 create or replace function public.owns_notebook(nb uuid)
-returns boolean language sql stable as $$
+returns boolean language sql stable set search_path = '' as $$
   select exists (select 1 from public.notebooks n where n.id = nb and n.user_id = auth.uid());
 $$;
 
@@ -64,6 +64,18 @@ create table public.sources (
 create index sources_notebook_idx on public.sources (notebook_id, created_at);
 create trigger sources_updated_at before update on public.sources
   for each row execute function public.set_updated_at();
+
+-- A source never moves between notebooks: chunks denormalize notebook_id/user_id.
+create or replace function public.prevent_source_move()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.notebook_id is distinct from old.notebook_id or new.user_id is distinct from old.user_id then
+    raise exception 'sources.notebook_id and sources.user_id are immutable';
+  end if;
+  return new;
+end $$;
+create trigger sources_immutable_owner before update on public.sources
+  for each row execute function public.prevent_source_move();
 
 -- ---------------------------------------------------------------------------
 -- Chunks (embeddings for retrieval)
@@ -186,6 +198,9 @@ create or replace function public.match_chunks(
 returns table (id bigint, source_id uuid, chunk_index integer, content text, similarity double precision)
 language sql stable
 set search_path = public, extensions
+-- HNSW filters after the index scan; iterative scans keep going until enough
+-- rows match the notebook/source filter (pgvector >= 0.8).
+set hnsw.iterative_scan = relaxed_order
 as $$
   select c.id, c.source_id, c.chunk_index, c.content,
          1 - (c.embedding <=> query_embedding) as similarity
@@ -199,10 +214,10 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Storage: private buckets, objects stored under "<user_id>/..."
 -- ---------------------------------------------------------------------------
-insert into storage.buckets (id, name, public, file_size_limit)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('sources', 'sources', false, 10485760),
-  ('audio', 'audio', false, 52428800)
+  ('sources', 'sources', false, 10485760, array['application/pdf', 'text/plain', 'text/markdown']),
+  ('audio', 'audio', false, 52428800, array['audio/mpeg'])
 on conflict (id) do nothing;
 
 create policy "read own source files" on storage.objects
@@ -216,3 +231,8 @@ create policy "upload own source files" on storage.objects
 create policy "delete own files" on storage.objects
   for delete to authenticated
   using (bucket_id in ('sources', 'audio') and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------------------------------------------------------------------------
+-- Realtime: live processing status in the UI (RLS applies to subscribers)
+-- ---------------------------------------------------------------------------
+alter publication supabase_realtime add table public.sources, public.audio_overviews;

@@ -128,3 +128,32 @@
     @apply font-sans;
   }
 }
+/* Markdown rendered from model output (chat answers, notes, studio documents). */
+@layer components {
+  .prose-chat {
+    @apply text-sm leading-relaxed break-words;
+  }
+  .prose-chat > * + * {
+    @apply mt-3;
+  }
+  .prose-chat h1,
+  .prose-chat h2,
+  .prose-chat h3,
+  .prose-chat h4 {
+    @apply mt-5 font-semibold tracking-tight first:mt-0;
+  }
+  .prose-chat h1 { @apply text-xl; }
+  .prose-chat h2 { @apply text-lg; }
+  .prose-chat h3 { @apply text-base; }
+  .prose-chat ul { @apply list-disc pl-5; }
+  .prose-chat ol { @apply list-decimal pl-5; }
+  .prose-chat li + li { @apply mt-1; }
+  .prose-chat strong { @apply font-semibold; }
+  .prose-chat code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]; }
+  .prose-chat pre { @apply overflow-x-auto rounded-lg bg-muted p-3; }
+  .prose-chat pre code { @apply bg-transparent p-0; }
+  .prose-chat blockquote { @apply border-l-2 pl-3 text-muted-foreground; }
+  .prose-chat table { @apply w-full border-collapse text-left; }
+  .prose-chat th, .prose-chat td { @apply border px-2 py-1 align-top; }
+  .prose-chat hr { @apply my-4; }
+}
