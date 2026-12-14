@@ -3,7 +3,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { refreshNotebookGuide } from "@/lib/ai/notebook-guide";
-import { checkUrlShape } from "@/lib/ingest/ssrf";
+import { checkUrlShape, normalizeUrlInput } from "@/lib/ingest/ssrf";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ingestSource } from "@/lib/ingest/pipeline";
 import { MAX_PASTED_CHARS, MAX_SOURCES_PER_NOTEBOOK, isStuck, uploadInfo } from "@/lib/sources";
@@ -73,12 +73,8 @@ const urlSchema = z.object({ notebookId: z.string(), url: z.string().trim().min(
 export async function addUrlSource(input: z.input<typeof urlSchema>): Promise<ActionResult<{ id: string }>> {
   const parsed = urlSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid input.");
-  const raw = parsed.data.url;
-  // Accept bare domains, but never rewrite another scheme (file:, ftp:, javascript:, …) into https.
-  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw)) {
-    return fail("Only http and https links are supported.");
-  }
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const withScheme = normalizeUrlInput(parsed.data.url);
+  if (!withScheme) return fail("Only http and https links are supported.");
   const check = checkUrlShape(withScheme);
   if (!check.ok) return fail(check.reason);
   const url = check.url.toString();

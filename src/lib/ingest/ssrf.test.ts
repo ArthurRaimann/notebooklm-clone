@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkUrlShape, isPrivateAddress } from "./ssrf";
+import { checkUrlShape, isPrivateAddress, normalizeUrlInput } from "./ssrf";
 
 describe("isPrivateAddress", () => {
   it.each([
@@ -49,4 +49,24 @@ describe("checkUrlShape", () => {
   ])("rejects %s", (url) => {
     expect(checkUrlShape(url).ok).toBe(false);
   });
+});
+
+describe("normalizeUrlInput", () => {
+  it.each([
+    ["example.com", "https://example.com"],
+    ["  example.com/a?b=1 ", "https://example.com/a?b=1"],
+    ["HTTPS://x.org", "HTTPS://x.org"],
+    ["http://x.org", "http://x.org"],
+    ["localhost:3000", "https://localhost:3000"],
+    ["host:8080/path", "https://host:8080/path"],
+  ])("accepts %s", (input, expected) => {
+    expect(normalizeUrlInput(input)).toBe(expected);
+  });
+
+  it.each(["javascript:alert(1)", "file:///etc/passwd", "ftp://x.org", "data:text/html,x", "mailto:a@b.c"])(
+    "rejects %s",
+    (input) => {
+      expect(normalizeUrlInput(input)).toBeNull();
+    },
+  );
 });

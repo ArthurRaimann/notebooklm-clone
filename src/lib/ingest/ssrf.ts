@@ -68,3 +68,14 @@ export function checkUrlShape(raw: string): UrlCheck {
   if (isIP(host) && isPrivateAddress(host)) return { ok: false, reason: "This address is not reachable." };
   return { ok: true, url };
 }
+
+/**
+ * Turns user input into an http(s) URL string: bare domains (and host:port) get https://,
+ * any other scheme (file:, ftp:, javascript:, …) is rejected with null instead of rewritten.
+ */
+export function normalizeUrlInput(input: string): string | null {
+  const raw = input.trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw);
+  return hasScheme ? null : `https://${raw}`;
+}

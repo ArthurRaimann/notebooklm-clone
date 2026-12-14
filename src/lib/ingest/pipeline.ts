@@ -1,12 +1,12 @@
 import "server-only";
+import { APIError as AnthropicAPIError } from "@anthropic-ai/sdk";
+import { APIError as OpenAIAPIError } from "openai";
 import { chunkText, normalizeText } from "@/lib/ai/chunking";
 import { embedTexts, toPgVector } from "@/lib/ai/embeddings";
 import { refreshNotebookGuide } from "@/lib/ai/notebook-guide";
 import { summarizeSource } from "@/lib/ai/source-summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeTextFile, extractPdfText } from "./extract";
-import { APIError as AnthropicAPIError } from "@anthropic-ai/sdk";
-import { APIError as OpenAIAPIError } from "openai";
 import { fetchWebPage, UserFacingError } from "./fetch-url";
 
 /** Upper bound for stored text per source (~250k tokens). */
