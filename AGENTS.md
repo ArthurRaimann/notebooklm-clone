@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Project rules
+
+- Plan, milestones and acceptance criteria: `docs/PLAN.md`.
+- Workflow per milestone: `developer` → `reviewer` + `tester` skills (`.claude/skills/`) until both PASS.
+- Public repo: never commit secrets. Only `.env.example` (empty values) is tracked; gitleaks runs in the pre-commit hook and in CI.

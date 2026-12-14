@@ -39,3 +39,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# allow the template only — never commit real env files
+!.env.example
+
+# test artifacts
+/test-results/
+/playwright-report/
+/playwright/.cache/
+/e2e/.auth/
+
+# supabase local
+supabase/.temp/
+supabase/.branches/
