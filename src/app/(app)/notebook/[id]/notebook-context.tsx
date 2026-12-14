@@ -2,18 +2,10 @@
 
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Json, Tables } from "@/lib/supabase/database.types";
+import { SOURCE_LIST_COLUMNS, toQuestions, type NotebookGuide, type SourceItem } from "@/lib/notebook-data";
 import type { Note } from "./note-actions";
 
-export const SOURCE_LIST_COLUMNS =
-  "id, type, title, url, status, error, summary, topics, char_count, created_at, updated_at" as const;
-
-export type SourceItem = Pick<
-  Tables<"sources">,
-  "id" | "type" | "title" | "url" | "status" | "error" | "summary" | "topics" | "char_count" | "created_at" | "updated_at"
->;
-
-export type NotebookGuide = { overview: string | null; questions: string[] };
+export type { NotebookGuide, SourceItem };
 
 export type ViewerState = { sourceId: string; highlight?: string } | null;
 
@@ -47,11 +39,6 @@ export function useNotebook(): NotebookContextValue {
 }
 
 const POLL_MS = 4000;
-
-/** suggested_questions is jsonb; accept only an array of strings. */
-export function toQuestions(value: Json): string[] {
-  return Array.isArray(value) ? value.filter((q): q is string => typeof q === "string") : [];
-}
 
 export function NotebookProvider({
   notebookId,

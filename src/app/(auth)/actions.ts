@@ -57,9 +57,15 @@ function signUpErrorMessage(code: string | undefined): string {
       return "Too many attempts. Please wait a minute and try again.";
     case "signup_disabled":
       return "Sign-ups are currently disabled.";
-    default:
-      // Includes "user_already_exists": stay generic to avoid account enumeration.
+    case "email_address_invalid":
+    case "validation_failed":
+      return "Please use a valid email address.";
+    case "user_already_exists":
+    case "email_exists":
+      // Stay generic to avoid account enumeration.
       return "Could not create the account. If you already have one, please sign in.";
+    default:
+      return "Could not create the account. Please try again.";
   }
 }
 

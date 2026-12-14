@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
@@ -35,6 +36,8 @@ export async function createClient() {
  * Memoized per request so metadata + page + components share one auth round trip.
  */
 export const getUser = cache(async () => {
+  // Per-user data: opt out of prefetch prerendering before auth-js reads Date.now().
+  await connection();
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return { supabase, user: null };
