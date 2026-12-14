@@ -44,3 +44,11 @@ export function usedCitations(text: string, all: Citation[]): Citation[] {
   const used = new Set(citedNumbers(text));
   return all.filter((c) => used.has(c.n));
 }
+
+/**
+ * Removes [n] / [1, 3] markers from an earlier answer before it is replayed as chat history.
+ * Passage numbers are assigned per question, so old markers would point at the wrong passages.
+ */
+export function stripCitationMarkers(text: string): string {
+  return text.replace(/[ \t]?\[\d+(?:\s*,\s*\d+)*\](?!\()/g, "");
+}

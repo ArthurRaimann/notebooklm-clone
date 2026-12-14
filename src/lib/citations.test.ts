@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { citedNumbers, linkCitations, usedCitations, type Citation } from "./citations";
+import { citedNumbers, linkCitations, usedCitations, type Citation, stripCitationMarkers } from "./citations";
 
 const cite = (n: number): Citation => ({ n, chunkId: n, sourceId: "s", sourceTitle: "S", excerpt: `e${n}` });
 
@@ -42,5 +42,16 @@ describe("linkCitations", () => {
 describe("usedCitations", () => {
   it("keeps only referenced passages", () => {
     expect(usedCitations("See [2] and [3].", [cite(1), cite(2), cite(3)]).map((c) => c.n)).toEqual([2, 3]);
+  });
+});
+
+describe("stripCitationMarkers", () => {
+  it("removes single and grouped markers", () => {
+    expect(stripCitationMarkers("Grew by 12% [2]. Also true [1, 3].")).toBe("Grew by 12%. Also true.");
+  });
+  it("keeps markdown links and other brackets", () => {
+    expect(stripCitationMarkers("See [docs](https://x.org) and [note] or [1](https://y.org).")).toBe(
+      "See [docs](https://x.org) and [note] or [1](https://y.org).",
+    );
   });
 });

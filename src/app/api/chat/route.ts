@@ -5,7 +5,7 @@ import { FALLBACK_BETA, MODELS } from "@/lib/ai/models";
 import { CHAT_SYSTEM_PROMPT, formatSourcesContext } from "@/lib/ai/prompts";
 import { retrievePassages } from "@/lib/ai/retrieval";
 import { encodeEvent } from "@/lib/chat-protocol";
-import { usedCitations, type Citation } from "@/lib/citations";
+import { usedCitations, type Citation, stripCitationMarkers } from "@/lib/citations";
 import type { Json } from "@/lib/supabase/database.types";
 import { getUser } from "@/lib/supabase/server";
 
@@ -57,7 +57,10 @@ export async function POST(request: Request) {
         send({ type: "citations", citations });
 
         const messages: Anthropic.Beta.BetaMessageParam[] = [
-          ...history.map((m) => ({ role: m.role, content: m.content })),
+          ...history.map((m) => ({
+            role: m.role,
+            content: m.role === "assistant" ? stripCitationMarkers(m.content) : m.content,
+          })),
           {
             role: "user",
             content: `${formatSourcesContext(citations)}\n\n<question>\n${message}\n</question>`,
