@@ -71,6 +71,7 @@ function signUpErrorMessage(code: string | undefined): string {
 
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // Sign out this device only; other sessions stay valid.
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

@@ -35,7 +35,8 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   if (!isAuthed && !isPublic) return redirectTo(request, response, "/login");
-  if (isAuthed && (pathname === "/login" || pathname === "/signup")) return redirectTo(request, response, "/");
+  // No optimistic redirect away from /login: getClaims() only checks the JWT locally, so a
+  // session revoked elsewhere would still look valid here and ping-pong with requireUser().
   return response;
 }
 
