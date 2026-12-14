@@ -20,10 +20,10 @@ test.describe("M2 — sources", () => {
 
     // --- Unsupported file type is rejected client-side ---
     const exe = await uploadFiles(page, [fixture("unsupported.exe")]);
-    await expect(page.getByText(/malware\.exe: unsupported type/)).toBeVisible();
+    await expect(page.getByText(/unsupported\.exe: unsupported type/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(exe).toBeHidden();
-    await expect(sourceRow(page, "malware")).toHaveCount(0);
+    await expect(sourceRow(page, "unsupported")).toHaveCount(0);
 
     // --- Oversized (>10 MB) and empty files are rejected client-side ---
     const big = await openAddSource(page, "Upload");
