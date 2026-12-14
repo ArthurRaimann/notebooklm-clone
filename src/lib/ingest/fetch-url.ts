@@ -4,6 +4,7 @@ import type { LookupFunction } from "node:net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import { Agent, fetch as undiciFetch, type Response as UndiciResponse } from "undici";
+import { htmlToText } from "./html-text";
 import { checkUrlShape, isPrivateAddress } from "./ssrf";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -109,7 +110,7 @@ export async function fetchWebPage(url: string): Promise<{ title: string; text: 
   }
   const { document } = parseHTML(body);
   const article = new Readability(document as unknown as Document).parse();
-  const text = article?.textContent?.trim() || document.body?.textContent?.trim() || "";
+  const text = (article?.content ? htmlToText(article.content) : "") || article?.textContent?.trim() || document.body?.textContent?.trim() || "";
   const title = article?.title?.trim() || document.title?.trim() || new URL(finalUrl).hostname;
   return { title, text, finalUrl };
 }
