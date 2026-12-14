@@ -1,7 +1,6 @@
 "use server";
 
 import { after } from "next/server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { refreshNotebookGuide } from "@/lib/ai/notebook-guide";
 import { checkUrlShape } from "@/lib/ingest/ssrf";
@@ -45,8 +44,9 @@ async function createAndIngest(notebookId: string, row: Omit<SourceInsert, "note
     .single();
   if (error || !data) return fail("Could not add the source.");
 
+  // The client refreshes its source list itself (refreshSources + Realtime), so no revalidatePath:
+  // re-rendering the page in the same request as after() has logged request-API errors.
   after(() => ingestSource(data.id));
-  revalidatePath(`/notebook/${notebookId}`);
   return ok({ id: data.id });
 }
 
@@ -73,7 +73,7 @@ const urlSchema = z.object({ notebookId: z.string(), url: z.string().trim().min(
 export async function addUrlSource(input: z.input<typeof urlSchema>): Promise<ActionResult<{ id: string }>> {
   const parsed = urlSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid input.");
-  const raw = parsed.data.url.trim();
+  const raw = parsed.data.url;
   // Accept bare domains, but never rewrite another scheme (file:, ftp:, javascript:, …) into https.
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw)) {
     return fail("Only http and https links are supported.");
@@ -135,8 +135,7 @@ export async function deleteSource(sourceId: string): Promise<ActionResult<null>
       console.error("[sources] guide refresh failed", notebookId, err),
     ),
   );
-  // No revalidatePath here: the client removes the row itself, and re-rendering the page
-  // in the same request as after() would make request APIs run inside the after() scope.
+  // No revalidatePath: the client removes the row itself (see createAndIngest).
   return ok(null);
 }
 
