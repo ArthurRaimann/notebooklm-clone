@@ -135,7 +135,8 @@ export async function deleteSource(sourceId: string): Promise<ActionResult<null>
       console.error("[sources] guide refresh failed", notebookId, err),
     ),
   );
-  revalidatePath(`/notebook/${notebookId}`);
+  // No revalidatePath here: the client removes the row itself, and re-rendering the page
+  // in the same request as after() would make request APIs run inside the after() scope.
   return ok(null);
 }
 
