@@ -69,8 +69,10 @@ create trigger sources_updated_at before update on public.sources
 create or replace function public.prevent_source_move()
 returns trigger language plpgsql set search_path = '' as $$
 begin
-  if new.notebook_id is distinct from old.notebook_id or new.user_id is distinct from old.user_id then
-    raise exception 'sources.notebook_id and sources.user_id are immutable';
+  if new.notebook_id is distinct from old.notebook_id
+     or new.user_id is distinct from old.user_id
+     or new.storage_path is distinct from old.storage_path then
+    raise exception 'sources.notebook_id, user_id and storage_path are immutable';
   end if;
   return new;
 end $$;
@@ -164,7 +166,12 @@ create policy "own notebooks" on public.notebooks
 create policy "own sources" on public.sources
   for all to authenticated
   using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()) and public.owns_notebook(notebook_id));
+  with check (
+    user_id = (select auth.uid())
+    and public.owns_notebook(notebook_id)
+    -- uploads must live in the owner's folder for this notebook
+    and (storage_path is null or storage_path like (select auth.uid())::text || '/' || notebook_id::text || '/%')
+  );
 
 -- Chunks are written by the server (service role) only; users may read their own.
 create policy "read own chunks" on public.chunks
@@ -216,7 +223,7 @@ $$;
 -- ---------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('sources', 'sources', false, 10485760, array['application/pdf', 'text/plain', 'text/markdown']),
+  ('sources', 'sources', false, 10485760, array['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown']),
   ('audio', 'audio', false, 52428800, array['audio/mpeg'])
 on conflict (id) do nothing;
 
@@ -235,4 +242,4 @@ create policy "delete own files" on storage.objects
 -- ---------------------------------------------------------------------------
 -- Realtime: live processing status in the UI (RLS applies to subscribers)
 -- ---------------------------------------------------------------------------
-alter publication supabase_realtime add table public.sources, public.audio_overviews;
+alter publication supabase_realtime add table public.sources, public.audio_overviews, public.notebooks;

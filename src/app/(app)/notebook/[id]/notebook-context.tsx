@@ -105,6 +105,12 @@ export function NotebookProvider({
         { event: "*", schema: "public", table: "sources", filter: `notebook_id=eq.${notebookId}` },
         () => void refreshSources(),
       )
+      // The guide (overview + questions) is written after a source turns ready.
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notebooks", filter: `id=eq.${notebookId}` },
+        () => void refreshSources(),
+      )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
@@ -113,10 +119,18 @@ export function NotebookProvider({
 
   // …plus polling while anything is processing, in case realtime is unavailable.
   const processing = sources.some((s) => s.status === "processing");
+  const wasProcessing = useRef(processing);
   useEffect(() => {
-    if (!processing) return;
-    const timer = setInterval(() => void refreshSources(), POLL_MS);
-    return () => clearInterval(timer);
+    if (processing) {
+      wasProcessing.current = true;
+      const timer = setInterval(() => void refreshSources(), POLL_MS);
+      return () => clearInterval(timer);
+    }
+    if (!wasProcessing.current) return;
+    // Processing just finished: the guide refresh lands a few seconds later.
+    wasProcessing.current = false;
+    const timers = [6000, 15000].map((ms) => setTimeout(() => void refreshSources(), ms));
+    return () => timers.forEach(clearTimeout);
   }, [processing, refreshSources]);
 
   const value = useMemo<NotebookContextValue>(() => {

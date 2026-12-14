@@ -34,6 +34,10 @@ export async function ingestSource(sourceId: string): Promise<void> {
       case "text":
       case "markdown": {
         if (source.storage_path) {
+          // Defense in depth: never let the secret-key client read outside the owner's folder.
+          if (!source.storage_path.startsWith(`${source.user_id}/${source.notebook_id}/`)) {
+            throw new UserFacingError("The uploaded file could not be read.");
+          }
           const { data: file, error: dlError } = await db.storage.from("sources").download(source.storage_path);
           if (dlError || !file) throw new UserFacingError("The uploaded file could not be read.");
           const buffer = await file.arrayBuffer();
@@ -84,11 +88,12 @@ export async function ingestSource(sourceId: string): Promise<void> {
 
     const { summary, topics } = await summarizeSource(title, text);
 
-    await db
+    const { error: readyError } = await db
       .from("sources")
       .update({ status: "ready", error: null, title, content: text, char_count: text.length, summary, topics })
       .eq("id", source.id)
       .eq("user_id", source.user_id);
+    if (readyError) throw new Error(`ready update failed: ${readyError.message}`);
 
     // Non-critical: the source is usable even if the guide refresh fails.
     await refreshNotebookGuide(db, source.notebook_id, source.user_id).catch((err: unknown) =>
@@ -97,10 +102,13 @@ export async function ingestSource(sourceId: string): Promise<void> {
   } catch (err) {
     const message = err instanceof UserFacingError ? err.message : "Processing failed. Please try again.";
     if (!(err instanceof UserFacingError)) console.error("[ingest] source failed", source.id, err);
-    await db
+    // Partial chunks of a failed run must never be retrievable.
+    await db.from("chunks").delete().eq("source_id", source.id).eq("user_id", source.user_id);
+    const { error: updateError } = await db
       .from("sources")
       .update({ status: "error", error: message })
       .eq("id", source.id)
       .eq("user_id", source.user_id);
+    if (updateError) console.error("[ingest] could not mark source as failed", source.id, updateError.message);
   }
 }

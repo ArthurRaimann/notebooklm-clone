@@ -88,9 +88,9 @@ function UploadTab({ onDone }: { onDone: () => void }) {
         }
         setProgress(`Uploading ${i + 1} of ${files.length}: ${file.name}`);
         const path = storagePathFor(userId, notebookId, file.name);
-        const { error } = await supabase.storage
-          .from("sources")
-          .upload(path, file, { contentType: info.mime, upsert: false });
+        // storage-js sends File bodies with file.type (often "" for .md): normalize it.
+        const typed = new File([file], file.name, { type: info.mime });
+        const { error } = await supabase.storage.from("sources").upload(path, typed, { upsert: false });
         if (error) {
           toast.error(`${file.name}: upload failed.`);
           continue;

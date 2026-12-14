@@ -18,6 +18,9 @@ const GuideSchema = z.object({
  * `db` may be the admin client, so the query is scoped by user explicitly.
  */
 export async function refreshNotebookGuide(db: SupabaseClient<Database>, notebookId: string, userId: string) {
+  // Snapshot time: a slower, older refresh must not overwrite a newer one.
+  const startedAt = new Date().toISOString();
+  const notNewer = `overview_updated_at.is.null,overview_updated_at.lt."${startedAt}"`;
   const { data: sources } = await db
     .from("sources")
     .select("title, summary, topics")
@@ -29,9 +32,10 @@ export async function refreshNotebookGuide(db: SupabaseClient<Database>, noteboo
   if (!sources?.length) {
     await db
       .from("notebooks")
-      .update({ overview: null, suggested_questions: [], overview_updated_at: new Date().toISOString() })
+      .update({ overview: null, suggested_questions: [], overview_updated_at: startedAt })
       .eq("id", notebookId)
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .or(notNewer);
     return;
   }
 
@@ -57,8 +61,9 @@ export async function refreshNotebookGuide(db: SupabaseClient<Database>, noteboo
     .update({
       overview: response.parsed_output.overview.trim(),
       suggested_questions: response.parsed_output.questions.slice(0, 3),
-      overview_updated_at: new Date().toISOString(),
+      overview_updated_at: startedAt,
     })
     .eq("id", notebookId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .or(notNewer);
 }

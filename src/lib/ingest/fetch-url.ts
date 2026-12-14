@@ -1,7 +1,9 @@
 import "server-only";
-import { lookup } from "node:dns/promises";
+import { lookup as dnsLookup, type LookupAddress } from "node:dns";
+import type { LookupFunction } from "node:net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
+import { Agent, fetch as undiciFetch, type Response as UndiciResponse } from "undici";
 import { checkUrlShape, isPrivateAddress } from "./ssrf";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -10,52 +12,68 @@ const MAX_REDIRECTS = 3;
 
 export class UserFacingError extends Error {}
 
-/** Resolves the host and rejects it if any address is private (SSRF guard). */
-async function assertPublicHost(url: URL) {
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  let addresses: { address: string }[];
-  try {
-    addresses = await lookup(host, { all: true, verbatim: true });
-  } catch {
-    throw new UserFacingError("The website could not be found.");
-  }
-  if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
-    throw new UserFacingError("This address is not reachable.");
-  }
+/**
+ * DNS lookup used for the actual TCP connection. Checking here (not before
+ * fetch) closes the DNS-rebinding gap: the address we validate is the address
+ * we connect to.
+ */
+const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
+    const list = addresses as unknown as LookupAddress[] | undefined;
+    if (err || !list?.length) return callback(err ?? new Error("ENOTFOUND"), "", 4);
+    if (list.some((a) => isPrivateAddress(a.address))) {
+      return callback(Object.assign(new Error("Blocked private address"), { code: "EBLOCKED" }), "", 4);
+    }
+    if (options.all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
+    callback(null, list[0].address, list[0].family);
+  });
+};
+
+const ssrfSafeAgent = new Agent({ connect: { lookup: guardedLookup }, headersTimeout: TIMEOUT_MS, bodyTimeout: TIMEOUT_MS });
+
+function describeFetchError(err: unknown): string {
+  const cause = err instanceof Error ? (err.cause as { code?: string } | undefined) : undefined;
+  if (err instanceof Error && err.name === "TimeoutError") return "The website took too long to respond.";
+  if (cause?.code === "EBLOCKED") return "This address is not reachable.";
+  if (cause?.code === "ENOTFOUND") return "The website could not be found.";
+  return "The website could not be reached.";
 }
 
 /**
  * Fetches a public web page with redirect re-validation, a timeout and a size cap.
- * Note: a DNS answer could still change between check and connect (rebinding);
- * acceptable here because responses are only parsed as text, never returned raw.
+ * Every hop is checked statically (scheme, port, IP literals) and every
+ * connection is checked at DNS-resolution time by `guardedLookup`.
  */
 async function safeFetch(raw: string): Promise<{ body: string; contentType: string; finalUrl: string }> {
   let current = raw;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const check = checkUrlShape(current);
     if (!check.ok) throw new UserFacingError(check.reason);
-    await assertPublicHost(check.url);
 
-    const res = await fetch(check.url, {
+    const res = await undiciFetch(check.url, {
       redirect: "manual",
+      dispatcher: ssrfSafeAgent,
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "user-agent": "NotebookClone/1.0 (+source import)", accept: "text/html,text/plain;q=0.9,*/*;q=0.1" },
     }).catch((err: unknown) => {
-      throw new UserFacingError(
-        err instanceof Error && err.name === "TimeoutError" ? "The website took too long to respond." : "The website could not be reached.",
-      );
+      throw new UserFacingError(describeFetchError(err));
     });
 
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
+      await res.body?.cancel();
       if (!location) throw new UserFacingError("The website returned an invalid redirect.");
       current = new URL(location, check.url).toString();
       continue;
     }
-    if (!res.ok) throw new UserFacingError(`The website responded with an error (${res.status}).`);
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new UserFacingError(`The website responded with an error (${res.status}).`);
+    }
 
     const contentType = res.headers.get("content-type") ?? "";
     if (!/text\/html|text\/plain|application\/xhtml/i.test(contentType)) {
+      await res.body?.cancel();
       throw new UserFacingError("Only web pages (HTML or plain text) can be imported from a link.");
     }
     return { body: await readCapped(res), contentType, finalUrl: check.url.toString() };
@@ -63,7 +81,7 @@ async function safeFetch(raw: string): Promise<{ body: string; contentType: stri
   throw new UserFacingError("Too many redirects.");
 }
 
-async function readCapped(res: Response): Promise<string> {
+async function readCapped(res: UndiciResponse): Promise<string> {
   const declared = Number(res.headers.get("content-length") ?? 0);
   if (declared > MAX_BYTES) throw new UserFacingError("The page is too large to import.");
   if (!res.body) return "";

@@ -22,6 +22,8 @@ export const MarkdownWithCitations = memo(function MarkdownWithCitations({ conte
 
   const components = useMemo<Components>(
     () => ({
+      // No remote images: a prompt-injected source could exfiltrate data via image URLs.
+      img: () => null,
       a({ href, children }) {
         const match = href?.match(/^#cite-(\d+)$/);
         const citation = match ? byNumber.get(Number(match[1])) : undefined;

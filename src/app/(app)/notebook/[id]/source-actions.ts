@@ -95,11 +95,14 @@ export async function addFileSource(input: z.input<typeof fileSchema>): Promise<
   const info = uploadInfo(fileName);
   if (!info) return fail("Unsupported file type. Use PDF, TXT or Markdown.");
 
+  if (!uuidSchema.safeParse(notebookId).success) return fail("Invalid upload.");
   const { user } = await getUser();
   if (!user) return fail("You are not signed in.");
   // The path must point into this user's folder for this notebook — never someone else's object.
-  const pathPattern = new RegExp(`^${user.id}/${notebookId}/[0-9a-f-]{36}\\.[a-z]+$`);
-  if (!uuidSchema.safeParse(notebookId).success || !pathPattern.test(storagePath)) return fail("Invalid upload.");
+  const prefix = `${user.id}/${notebookId}/`;
+  if (!storagePath.startsWith(prefix) || !/^[0-9a-f-]{36}\.[a-z]+$/.test(storagePath.slice(prefix.length))) {
+    return fail("Invalid upload.");
+  }
 
   const title = fileName.replace(/\.[^.]+$/, "") || fileName;
   return createAndIngest(notebookId, { type: info.type, title, storage_path: storagePath });
@@ -149,12 +152,17 @@ export async function retrySource(sourceId: string): Promise<ActionResult<null>>
     return fail("This source is still being processed.");
   }
 
-  const { error } = await supabase
+  // Conditional on the status we just read: a double-click cannot start two runs.
+  const { data: claimed, error } = await supabase
     .from("sources")
     .update({ status: "processing", error: null })
     .eq("id", sourceId)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("status", source.status)
+    .eq("updated_at", source.updated_at)
+    .select("id");
   if (error) return fail("Could not retry the source.");
+  if (!claimed?.length) return fail("This source is already being retried.");
 
   after(() => ingestSource(sourceId));
   return ok(null);

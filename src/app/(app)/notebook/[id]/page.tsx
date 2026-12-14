@@ -70,7 +70,7 @@ async function NotebookContent({ params }: Pick<PageProps<"/notebook/[id]">, "pa
       .from("messages")
       .select("id, role, content, citations")
       .eq("notebook_id", notebook.id)
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(100),
     supabase
       .from("notes")
@@ -83,7 +83,8 @@ async function NotebookContent({ params }: Pick<PageProps<"/notebook/[id]">, "pa
       .eq("notebook_id", notebook.id)
       .maybeSingle(),
   ]);
-  const messages: ChatMessage[] = (messageRows ?? []).map((m) => ({
+  // Newest 100, displayed oldest → newest.
+  const messages: ChatMessage[] = [...(messageRows ?? [])].reverse().map((m) => ({
     id: m.id,
     role: m.role,
     content: m.content,

@@ -37,12 +37,17 @@ export async function POST(request: Request) {
     .eq("notebook_id", notebookId)
     .order("created_at", { ascending: false })
     .limit(HISTORY_TURNS * 2);
-  const history = (historyRows ?? []).reverse();
+  // Empty turns would make the API reject every later request.
+  const history = (historyRows ?? []).reverse().filter((m) => m.content.trim().length > 0);
 
-  const { error: insertError } = await supabase
+  const { data: userRow, error: insertError } = await supabase
     .from("messages")
-    .insert({ notebook_id: notebookId, user_id: user.id, role: "user", content: message });
-  if (insertError) return Response.json({ error: "Could not save your message." }, { status: 500 });
+    .insert({ notebook_id: notebookId, user_id: user.id, role: "user", content: message })
+    .select("id")
+    .single();
+  if (insertError || !userRow) return Response.json({ error: "Could not save your message." }, { status: 500 });
+  // Without an answer, drop the question too so history keeps alternating turns.
+  const discardQuestion = () => supabase.from("messages").delete().eq("id", userRow.id).eq("user_id", user.id);
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -86,6 +91,12 @@ export async function POST(request: Request) {
           send({ type: "text", text: note });
         }
 
+        if (!answer.trim()) {
+          await discardQuestion();
+          send({ type: "error", error: "The assistant returned no answer. Please try again." });
+          return;
+        }
+
         const used = usedCitations(answer, citations);
         const { data: saved } = await supabase
           .from("messages")
@@ -101,12 +112,17 @@ export async function POST(request: Request) {
 
         send({ type: "done", messageId: saved?.id ?? null, citations: used });
       } catch (err) {
+        await discardQuestion();
         if (!request.signal.aborted) {
           console.error("[chat] failed", err);
           send({ type: "error", error: "Something went wrong while answering. Please try again." });
         }
       } finally {
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Stream already cancelled by the client.
+        }
       }
     },
   });
