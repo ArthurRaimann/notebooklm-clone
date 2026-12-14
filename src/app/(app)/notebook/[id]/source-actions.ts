@@ -73,7 +73,12 @@ const urlSchema = z.object({ notebookId: z.string(), url: z.string().trim().min(
 export async function addUrlSource(input: z.input<typeof urlSchema>): Promise<ActionResult<{ id: string }>> {
   const parsed = urlSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid input.");
-  const withScheme = /^https?:\/\//i.test(parsed.data.url) ? parsed.data.url : `https://${parsed.data.url}`;
+  const raw = parsed.data.url.trim();
+  // Accept bare domains, but never rewrite another scheme (file:, ftp:, javascript:, …) into https.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw)) {
+    return fail("Only http and https links are supported.");
+  }
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   const check = checkUrlShape(withScheme);
   if (!check.ok) return fail(check.reason);
   const url = check.url.toString();

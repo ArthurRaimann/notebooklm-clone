@@ -5,6 +5,8 @@ import { refreshNotebookGuide } from "@/lib/ai/notebook-guide";
 import { summarizeSource } from "@/lib/ai/source-summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decodeTextFile, extractPdfText } from "./extract";
+import { APIError as AnthropicAPIError } from "@anthropic-ai/sdk";
+import { APIError as OpenAIAPIError } from "openai";
 import { fetchWebPage, UserFacingError } from "./fetch-url";
 
 /** Upper bound for stored text per source (~250k tokens). */
@@ -100,7 +102,12 @@ export async function ingestSource(sourceId: string): Promise<void> {
       console.error("[ingest] guide refresh failed", source.notebook_id, err),
     );
   } catch (err) {
-    const message = err instanceof UserFacingError ? err.message : "Processing failed. Please try again.";
+    const message =
+      err instanceof UserFacingError
+        ? err.message
+        : err instanceof OpenAIAPIError || err instanceof AnthropicAPIError
+          ? "The AI service is temporarily unavailable. Please try again later."
+          : "Processing failed. Please try again.";
     if (!(err instanceof UserFacingError)) console.error("[ingest] source failed", source.id, err);
     // Partial chunks of a failed run must never be retrievable.
     await db.from("chunks").delete().eq("source_id", source.id).eq("user_id", source.user_id);
