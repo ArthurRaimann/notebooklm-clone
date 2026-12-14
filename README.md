@@ -4,7 +4,7 @@ Upload your sources (PDFs, websites, text, Markdown), then chat with them. Every
 
 > Built as a take-home project: a NotebookLM clone with Next.js, TypeScript and Supabase, developed with an AI-assisted developer → reviewer → tester loop.
 
-**Live demo:** _coming soon_
+**Live demo:** https://notebooklm-clone-rho.vercel.app
 
 ## Features
 
