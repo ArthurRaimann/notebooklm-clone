@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Copy, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUp, Copy, Loader2, Pin, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MarkdownWithCitations } from "@/components/markdown-with-citations";
@@ -12,6 +12,7 @@ import type { Citation } from "@/lib/citations";
 import { cn } from "@/lib/utils";
 import { clearChat } from "./chat-actions";
 import { useNotebook } from "./notebook-context";
+import { saveResponseAsNote } from "./note-actions";
 
 export type ChatMessage = {
   id: string;
@@ -21,13 +22,9 @@ export type ChatMessage = {
   pending?: boolean;
 };
 
-type Props = {
-  initialMessages: ChatMessage[];
-  /** Extra actions rendered under each finished assistant answer (e.g. "Save to note"). */
-  renderAnswerActions?: (message: ChatMessage) => React.ReactNode;
-};
+type Props = { initialMessages: ChatMessage[] };
 
-export function ChatPanel({ initialMessages, renderAnswerActions }: Props) {
+export function ChatPanel({ initialMessages }: Props) {
   const { notebookId, readySources, activeSourceIds, guide, openSource, sources } = useNotebook();
   const [messages, setMessages] = useState(initialMessages);
   const [input, setInput] = useState("");
@@ -141,7 +138,7 @@ export function ChatPanel({ initialMessages, renderAnswerActions }: Props) {
                       >
                         <Copy /> Copy
                       </Button>
-                      {renderAnswerActions?.(m)}
+                      <SaveToNoteButton message={m} />
                     </div>
                   )}
                 </div>
@@ -265,5 +262,30 @@ function EmptyState({
         </section>
       )}
     </div>
+  );
+}
+
+function SaveToNoteButton({ message }: { message: ChatMessage }) {
+  const { notebookId, upsertNote } = useNotebook();
+  const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      disabled={pending || saved}
+      onClick={async () => {
+        setPending(true);
+        const result = await saveResponseAsNote({ notebookId, content: message.content, citations: message.citations });
+        setPending(false);
+        if (!result.ok) return void toast.error(result.error);
+        upsertNote(result.data);
+        setSaved(true);
+        toast.success("Saved to notes");
+      }}
+    >
+      {pending ? <Loader2 className="animate-spin" /> : <Pin />} {saved ? "Saved" : "Save to note"}
+    </Button>
   );
 }

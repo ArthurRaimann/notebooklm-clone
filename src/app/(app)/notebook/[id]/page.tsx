@@ -6,9 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation";
 import type { Citation } from "@/lib/citations";
+import { AudioCard } from "./audio-card";
 import { ChatPanel, type ChatMessage } from "./chat-panel";
 import { NotebookProvider, SOURCE_LIST_COLUMNS, toQuestions } from "./notebook-context";
 import { SourceViewerHost } from "./source-viewer";
+import { StudioPanel } from "./studio-panel";
 import { NotebookTitle } from "./notebook-title";
 import { SourcesPanel } from "./sources-panel";
 import { Workspace } from "./workspace";
@@ -58,7 +60,7 @@ function WorkspaceSkeleton() {
 async function NotebookContent({ params }: Pick<PageProps<"/notebook/[id]">, "params">) {
   const { id } = await params;
   const { supabase, user, notebook } = await loadNotebook(id);
-  const [{ data: sources }, { data: messageRows }] = await Promise.all([
+  const [{ data: sources }, { data: messageRows }, { data: notes }, { data: audio }] = await Promise.all([
     supabase
       .from("sources")
       .select(SOURCE_LIST_COLUMNS)
@@ -70,6 +72,16 @@ async function NotebookContent({ params }: Pick<PageProps<"/notebook/[id]">, "pa
       .eq("notebook_id", notebook.id)
       .order("created_at", { ascending: true })
       .limit(100),
+    supabase
+      .from("notes")
+      .select("id, kind, title, content, created_at, updated_at")
+      .eq("notebook_id", notebook.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("audio_overviews")
+      .select("status, error, script, duration_seconds, updated_at")
+      .eq("notebook_id", notebook.id)
+      .maybeSingle(),
   ]);
   const messages: ChatMessage[] = (messageRows ?? []).map((m) => ({
     id: m.id,
@@ -88,18 +100,15 @@ async function NotebookContent({ params }: Pick<PageProps<"/notebook/[id]">, "pa
         userId={user.id}
         initialSources={sources ?? []}
         initialGuide={{ overview: notebook.overview, questions: toQuestions(notebook.suggested_questions) }}
+        initialNotes={notes ?? []}
       >
         <Workspace
           sources={<SourcesPanel />}
           chat={<ChatPanel initialMessages={messages} />}
-          studio={<PanelPlaceholder text="Studio outputs will appear here." />}
+          studio={<StudioPanel audio={<AudioCard initial={audio} />} />}
         />
         <SourceViewerHost />
       </NotebookProvider>
     </div>
   );
-}
-
-function PanelPlaceholder({ text }: { text: string }) {
-  return <p className="p-6 text-center text-sm text-muted-foreground">{text}</p>;
 }

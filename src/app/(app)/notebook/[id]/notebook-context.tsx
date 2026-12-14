@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Json, Tables } from "@/lib/supabase/database.types";
+import type { Note } from "./note-actions";
 
 export const SOURCE_LIST_COLUMNS =
   "id, type, title, url, status, error, summary, topics, char_count, created_at, updated_at" as const;
@@ -32,6 +33,9 @@ type NotebookContextValue = {
   viewer: ViewerState;
   openSource: (sourceId: string, highlight?: string) => void;
   closeSource: () => void;
+  notes: Note[];
+  upsertNote: (note: Note) => void;
+  removeNote: (id: string) => void;
 };
 
 const NotebookContext = createContext<NotebookContextValue | null>(null);
@@ -54,14 +58,17 @@ export function NotebookProvider({
   userId,
   initialSources,
   initialGuide,
+  initialNotes,
   children,
 }: {
   notebookId: string;
   userId: string;
   initialSources: SourceItem[];
   initialGuide: NotebookGuide;
+  initialNotes: Note[];
   children: ReactNode;
 }) {
+  const [notes, setNotes] = useState(initialNotes);
   const [sources, setSources] = useState(initialSources);
   const [guide, setGuide] = useState(initialGuide);
   const [viewer, setViewer] = useState<ViewerState>(null);
@@ -136,8 +143,12 @@ export function NotebookProvider({
       viewer,
       openSource: (sourceId, highlight) => setViewer({ sourceId, highlight }),
       closeSource: () => setViewer(null),
+      notes,
+      upsertNote: (note) =>
+        setNotes((prev) => (prev.some((n) => n.id === note.id) ? prev.map((n) => (n.id === note.id ? note : n)) : [note, ...prev])),
+      removeNote: (id) => setNotes((prev) => prev.filter((n) => n.id !== id)),
     };
-  }, [notebookId, userId, sources, deselected, refreshSources, guide, viewer]);
+  }, [notebookId, userId, sources, deselected, refreshSources, guide, viewer, notes]);
 
   return <NotebookContext value={value}>{children}</NotebookContext>;
 }
