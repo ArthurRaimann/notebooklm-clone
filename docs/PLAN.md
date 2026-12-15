@@ -7,7 +7,7 @@
 | App | Next.js 16 (App Router, Server Actions, Route Handlers), React 19, TypeScript strict |
 | UI | Tailwind CSS 4, shadcn/ui, lucide icons |
 | Data | Supabase — Auth, Postgres + pgvector, Storage, Row Level Security |
-| AI | Vercel AI SDK · Anthropic Claude (chat, studio, scripts) · OpenAI (embeddings `text-embedding-3-small`, TTS) |
+| AI | Official Anthropic SDK: Claude Sonnet 5.5 (chat, studio, podcast script) + Haiku 5.5 (summaries) · OpenAI SDK (embeddings `text-embedding-3-small`, TTS `gpt-4o-mini-tts`) |
 | Quality | Vitest, Playwright, ESLint, GitHub Actions, gitleaks |
 | Hosting | Vercel (app) + Supabase Cloud (db/auth/storage) |
 
